@@ -40,4 +40,18 @@ class InstalacionTests(TestCase):
 
         self.assertEqual(respuesta.status_code, 200)
 
-# Create your tests here.
+class ConfiguracionTests(TestCase):
+    """Comprueba que CORS solo deja pasar a los orígenes del .env."""
+
+    def test_cors_permite_el_frontend_configurado(self):
+        respuesta = self.client.get("/salas/", HTTP_ORIGIN="http://localhost:5173")
+
+        self.assertEqual(
+            respuesta.headers.get("Access-Control-Allow-Origin"),
+            "http://localhost:5173",
+        )
+
+    def test_cors_bloquea_otros_sitios(self):
+        respuesta = self.client.get("/salas/", HTTP_ORIGIN="https://sitio-cualquiera.com")
+
+        self.assertNotIn("Access-Control-Allow-Origin", respuesta.headers)
