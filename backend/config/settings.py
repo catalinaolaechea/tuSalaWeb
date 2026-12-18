@@ -10,22 +10,34 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
+import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+load_dotenv(BASE_DIR / ".env")
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-(d_k!fbkf4!bvvf6g&#x$8f#&q^+2dkbv4xh=9!*n#ueajw=8*'
+def lista_desde_env(nombre, por_defecto=""):
+    """Convierte "a,b,c" en ["a", "b", "c"], ignorando espacios y vacíos."""
+    valor = os.environ.get(nombre, por_defecto)
+    return [item.strip() for item in valor.split(",") if item.strip()]
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
-ALLOWED_HOSTS = []
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "Falta DJANGO_SECRET_KEY. Copiá backend/.env.example a backend/.env "
+        "y completá la clave (el README explica cómo generarla)."
+    )
+
+DEBUG = os.environ.get("DJANGO_DEBUG", "False") == "True"
+
+ALLOWED_HOSTS = lista_desde_env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 
 # Application definition
@@ -105,11 +117,8 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-]
-
-CORS_ALLOW_ALL_ORIGINS = True
+# Desde qué direcciones el frontend puede llamar a la API
+CORS_ALLOWED_ORIGINS = lista_desde_env("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 
 
 # Internationalization

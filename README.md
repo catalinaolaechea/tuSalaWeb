@@ -64,7 +64,7 @@ La idea nació de algo muy simple: una charla con un compañero músico que no s
 
 ### Requisitos
 
-- Python 3.12 o más nuevo (Django 6 no funciona con versiones anteriores)
+- Python 3.12, 3.13 o 3.14
 - Node.js 20.19 o más nuevo (lo pide Vite 7)
 
 ### 1️⃣ Clonar repositorio
@@ -80,11 +80,15 @@ cd tuSalaWeb
 cd backend
 
 # Crear y activar un entorno virtual
-python3 -m venv venv
-source venv/bin/activate      # En Windows: venv\Scripts\activate
+python3 -m venv ../.venv
+source ../.venv/bin/activate
 
 # Instalar dependencias y crear la base de datos
 pip install -r requirements.txt
+
+# Crear tu archivo de configuración y completar DJANGO_SECRET_KEY
+cp .env.example .env
+
 python manage.py migrate
 
 # Crear tu usuario de administrador (te pide usuario, email y contraseña)
