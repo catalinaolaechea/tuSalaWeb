@@ -62,6 +62,11 @@ La idea nació de algo muy simple: una charla con un compañero músico que no s
 
 ## ⚙️ Cómo levantar el proyecto
 
+### Requisitos
+
+- Python 3.12 o más nuevo (Django 6 no funciona con versiones anteriores)
+- Node.js 20.19 o más nuevo (lo pide Vite 7)
+
 ### 1️⃣ Clonar repositorio
 
 ```bash
@@ -69,19 +74,45 @@ git clone https://github.com/catalinaolaechea/tuSalaWeb.git
 cd tuSalaWeb
 ```
 
-Backend (Django):
+### 2️⃣ Backend (Django)
+
 ```bash
 cd backend
-npm install
+
+# Crear y activar un entorno virtual
+python3 -m venv venv
+source venv/bin/activate      # En Windows: venv\Scripts\activate
+
+# Instalar dependencias y crear la base de datos
+pip install -r requirements.txt
+python manage.py migrate
+
+# Crear tu usuario de administrador (te pide usuario, email y contraseña)
+python manage.py createsuperuser
+
+# Levantar el servidor en http://localhost:8000
 python manage.py runserver
 ```
 
-Frontend (React + Vite):
+Para correr los tests:
+
+```bash
+python manage.py test salas
+```
+
+### 3️⃣ Frontend (React + Vite)
+
+En otra terminal, desde la raíz del repo:
+
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev                   
 ```
+
+## Panel de administración
+
+Con el backend levantado, entrá a [http://localhost:8000/admin](http://localhost:8000/admin) con el usuario que creaste con `createsuperuser`. Ahí revisás y aprobás las salas que manda la gente.
 
 ## Panel de administración:
 Acceso al admin de Django:
