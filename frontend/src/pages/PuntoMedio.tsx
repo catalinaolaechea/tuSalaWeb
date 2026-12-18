@@ -59,7 +59,7 @@ export default function PuntoMedio(){
             setBarrio(data.barrio)
 
             if (data.barrio) {
-            navigate(`/buscar-sala?barrio=${encodeURIComponent(data.barrio)}`)
+                navigate(`/salas?barrio=${encodeURIComponent(data.barrio)}`)
             }
 
         } catch (error) {
