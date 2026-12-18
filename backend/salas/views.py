@@ -4,7 +4,7 @@ from rest_framework.pagination import PageNumberPagination
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.db.models import Avg
-from .serializers import SalaSerializer
+from .serializers import SalaSerializer, SalaPropuestaSerializer
 from .utils import (obtener_coordenadas_barrio, obtener_coordenadas_barrios, calcular_centro , obtener_barrio_desde_coordenadas)
 from .models import Sala
 
@@ -13,11 +13,18 @@ CENTRO_CABA = {
     "lng": -58.3816
 }
 
+ORDENES_PERMITIDOS = {
+    "nombre", "-nombre",
+    "precio", "-precio",
+    "calificacion", "-calificacion",
+    "creada_en", "-creada_en",
+}
+
 ## en la pagina los usuarios solo pueden ver las salas aprobadas por el administrador
 @api_view(['GET', 'POST'])
 def lista_salas(request):
     if request.method == 'GET':
-        salas = Sala.objects.filter(activa=True)
+        salas = Sala.objects.filter(activa=True, estado="aprobada")
 
         barrio = request.GET.get('barrio')
         precio = request.GET.get('precio')
@@ -35,8 +42,10 @@ def lista_salas(request):
 
         # ORDENAMIENTO
         ordering = request.GET.get('ordering')
-        if ordering:
+        if ordering in ORDENES_PERMITIDOS:
             salas = salas.order_by(ordering)
+        else:
+            salas = salas.order_by("nombre")
 
         # PAGINACIÓN
         paginator = PageNumberPagination()
@@ -47,7 +56,7 @@ def lista_salas(request):
         return paginator.get_paginated_response(serializer.data)
 
     elif request.method == 'POST':
-        serializer = SalaSerializer(data=request.data)
+        serializer = SalaPropuestaSerializer(data=request.data)
 
         if serializer.is_valid():
             serializer.save(estado="pendiente")
@@ -128,7 +137,7 @@ def sugerencias_barrios(request):
 
     barrios = (
         Sala.objects
-        .filter(barrio__icontains=q)
+        .filter(barrio__icontains=q, estado="aprobada", activa=True)
         .values_list("barrio", flat=True)
         .distinct()
     )

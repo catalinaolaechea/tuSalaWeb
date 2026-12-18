@@ -1,12 +1,41 @@
 from rest_framework import serializers
 from .models import Sala
 
-# Convertí el modelo Sala a JSON con todos sus campos
 
 class SalaSerializer(serializers.ModelSerializer):
-    estado = serializers.CharField(read_only=True)
+    """
+    Los visitantes no ven datos internos ni salas que no esten aprobadas
+    """
 
     class Meta:
         model = Sala
-        fields = '__all__'
-        read_only_fields = ['estado', 'creador', 'creada_en'] #seguridad para que el usuario no pueda completar
+        fields = [
+            "id",
+            "nombre",
+            "direccion",
+            "barrio",
+            "latitud",
+            "longitud",
+            "instagram",
+            "telefono_whatsapp",
+            "calificacion",
+            "precio",
+        ]
+        read_only_fields = fields
+
+
+class SalaPropuestaSerializer(serializers.ModelSerializer):
+    """
+    Lo que un visitante puede mandar al proponer una sala nueva.
+    """
+
+    class Meta:
+        model = Sala
+        fields = [
+            "nombre",
+            "direccion",
+            "instagram",
+            "telefono_whatsapp",
+            "precio",
+            "calificacion",
+        ]
