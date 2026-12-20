@@ -1,7 +1,9 @@
 from unittest.mock import patch
-from django.test import TestCase
-from .models import Sala
 
+from django.contrib.auth.models import User
+from django.test import TestCase
+
+from .models import Sala
 
 def crear_sala(**datos):
 
@@ -131,3 +133,168 @@ class ApiPublicaTests(TestCase):
         respuesta = self.client.get("/api/salas/", {"ordering": "campo_que_no_existe"})
 
         self.assertEqual(respuesta.status_code, 200)
+
+
+
+@patch("salas.models.obtener_datos_direccion", return_value=None)
+class AdminTests(TestCase):
+    """Aprobar una sala sin barrio muestra un mensaje en vez de un error 500."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", "admin@test.com", "clave")
+        self.client.force_login(self.admin)
+
+    def datos_formulario(self, **cambios):
+        datos = {
+            "nombre": "Sala Admin",
+            "direccion": "Gorriti 4000",
+            "barrio": "",
+            "latitud": "-34.58",
+            "longitud": "-58.43",
+            "estado": "aprobada",
+            "activa": "on",
+        }
+        datos.update(cambios)
+        return datos
+
+    def test_aprobar_sin_barrio_muestra_mensaje(self, _geo):
+        respuesta = self.client.post("/admin/salas/sala/add/", self.datos_formulario())
+
+        self.assertEqual(respuesta.status_code, 200)  # vuelve al formulario
+        self.assertContains(respuesta, "Completá el barrio antes de aprobar la sala")
+        self.assertFalse(Sala.objects.exists())
+
+    def test_aprobar_con_barrio_guarda(self, _geo):
+        respuesta = self.client.post(
+            "/admin/salas/sala/add/", self.datos_formulario(barrio="Palermo")
+        )
+
+        self.assertEqual(respuesta.status_code, 302)  # redirige a la lista
+        self.assertEqual(Sala.objects.get().estado, "aprobada")
+
+    def test_pendiente_sin_barrio_se_puede_guardar(self, _geo):
+        respuesta = self.client.post(
+            "/admin/salas/sala/add/", self.datos_formulario(estado="pendiente")
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertTrue(Sala.objects.exists())
+
+
+
+class DireccionConComaTests(TestCase):
+    """La dirección se guarda completa y el barrio no sale de lo que hay después de una coma."""
+
+    @patch(
+        "salas.models.obtener_datos_direccion",
+        return_value={"lat": -34.60, "lng": -58.42, "barrio": "Almagro"},
+    )
+    def test_direccion_con_piso_queda_completa(self, _geo):
+        sala = Sala.objects.create(nombre="Sala", direccion="Av. Corrientes 1234, piso 2")
+
+        sala.refresh_from_db()
+        self.assertEqual(sala.direccion, "Av. Corrientes 1234, piso 2")
+        self.assertEqual(sala.barrio, "Almagro")  # el barrio lo da el geolocalizador
+
+    @patch("salas.models.obtener_datos_direccion", return_value=None)
+    def test_sin_geolocalizador_el_barrio_queda_vacio(self, _geo):
+        sala = Sala.objects.create(nombre="Sala", direccion="Av. Corrientes 1234, piso 2")
+
+        sala.refresh_from_db()
+        self.assertIsNone(sala.barrio)  # mejor vacío que "piso 2"
+
+    @patch(
+        "salas.models.obtener_datos_direccion",
+        return_value={"lat": -34.60, "lng": -58.42, "barrio": "Almagro"},
+    )
+    def test_barrio_cargado_a_mano_se_respeta(self, _geo):
+        sala = Sala.objects.create(
+            nombre="Sala", direccion="Av. Corrientes 1234", barrio="Balvanera"
+        )
+
+        self.assertEqual(sala.barrio, "Balvanera")
+
+    @patch("salas.models.obtener_datos_direccion", return_value=None)
+    def test_volver_a_guardar_no_cambia_la_sala(self, _geo):
+        sala = crear_sala(direccion="Gorriti 4000, local 3", barrio="Palermo")
+
+        sala.save()
+        sala.save()
+        sala.refresh_from_db()
+
+        self.assertEqual(sala.direccion, "Gorriti 4000, local 3")
+        self.assertEqual(sala.barrio, "Palermo")
+
+
+@patch("salas.models.obtener_datos_direccion", return_value=None)
+class AdminListaTests(TestCase):
+    """La lista del admin sirve para revisar y aprobar salas rápido."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser("admin", "admin@test.com", "clave")
+        self.client.force_login(self.admin)
+
+    def aplicar_accion(self, accion, salas):
+        return self.client.post(
+            "/admin/salas/sala/",
+            {"action": accion, "_selected_action": [s.id for s in salas]},
+            follow=True,
+        )
+
+    def test_lista_muestra_columnas_y_filtros(self, _geo):
+        crear_sala(nombre="Sala Lista", barrio="Palermo")
+
+        respuesta = self.client.get("/admin/salas/sala/")
+
+        self.assertContains(respuesta, "Sala Lista")
+        self.assertContains(respuesta, "Palermo")
+        self.assertContains(respuesta, "column-estado")
+        self.assertContains(respuesta, "column-ubicada")
+        self.assertContains(respuesta, "?estado__exact=pendiente")
+
+    def test_pendientes_aparecen_primero(self, _geo):
+        crear_sala(nombre="A Aprobada", estado="aprobada")
+        crear_sala(nombre="Z Pendiente", estado="pendiente")
+
+        respuesta = self.client.get("/admin/salas/sala/")
+        nombres = [s.nombre for s in respuesta.context["cl"].result_list]
+
+        self.assertEqual(nombres[0], "Z Pendiente")
+
+    def test_buscar_por_nombre_o_direccion(self, _geo):
+        crear_sala(nombre="Rocket", direccion="Bacacay 1723")
+        crear_sala(nombre="Gallo", direccion="Gallo 136")
+
+        respuesta = self.client.get("/admin/salas/sala/", {"q": "bacacay"})
+        nombres = [s.nombre for s in respuesta.context["cl"].result_list]
+
+        self.assertEqual(nombres, ["Rocket"])
+
+    def test_aprobar_varias_juntas(self, _geo):
+        salas = [
+            crear_sala(nombre="Uno", estado="pendiente"),
+            crear_sala(nombre="Dos", estado="pendiente"),
+        ]
+
+        self.aplicar_accion("aprobar_salas", salas)
+
+        self.assertEqual(Sala.objects.filter(estado="aprobada").count(), 2)
+
+    def test_aprobar_no_aprueba_las_que_no_tienen_barrio(self, _geo):
+        con_barrio = crear_sala(nombre="Con barrio", estado="pendiente")
+        sin_barrio = crear_sala(nombre="Sin barrio", barrio="", estado="pendiente")
+
+        respuesta = self.aplicar_accion("aprobar_salas", [con_barrio, sin_barrio])
+
+        con_barrio.refresh_from_db()
+        sin_barrio.refresh_from_db()
+        self.assertEqual(con_barrio.estado, "aprobada")
+        self.assertEqual(sin_barrio.estado, "pendiente")
+        self.assertContains(respuesta, "Sin barrio")  # avisa cuál quedó afuera
+
+    def test_rechazar_varias_juntas(self, _geo):
+        salas = [crear_sala(nombre="Uno"), crear_sala(nombre="Dos")]
+
+        self.aplicar_accion("rechazar_salas", salas)
+
+        self.assertEqual(Sala.objects.filter(estado="rechazada").count(), 2)
