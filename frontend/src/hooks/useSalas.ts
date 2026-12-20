@@ -2,30 +2,46 @@ import { useEffect, useState } from "react"
 import { getSalas } from "../services/salas"
 import type { Sala } from "../types/sala"
 
+const CENTRO_CABA: [number, number] = [-34.6037, -58.3816]
+
+type Resultado = {
+  barrio: string | null
+  salas: Sala[]
+  centro: [number, number]
+}
+
 export function useSalas(barrio: string | null) {
-  const [salas, setSalas] = useState<Sala[]>([])
-  const [centro, setCentro] = useState<[number, number]>([-34.6037, -58.3816])
-  const [loading, setLoading] = useState(true)
+  const [resultado, setResultado] = useState<Resultado | null>(null)
 
   useEffect(() => {
-    async function fetchData() {
-      try {
-        const res = await getSalas(barrio)
+    let cancelado = false
 
-        setSalas(res.data.salas)
-
-        if (res.data.centro) {
-          setCentro([res.data.centro.lat, res.data.centro.lng])
-        }
-      } catch (err) {
+    getSalas(barrio)
+      .then((res) => {
+        if (cancelado) return
+        const centro = res.data.centro
+        setResultado({
+          barrio,
+          salas: res.data.salas,
+          centro: centro ? [centro.lat, centro.lng] : CENTRO_CABA,
+        })
+      })
+      .catch((err) => {
         console.error(err)
-      } finally {
-        setLoading(false)
-      }
-    }
+        if (cancelado) return
+        setResultado({ barrio, salas: [], centro: CENTRO_CABA })
+      })
 
-    fetchData()
+    return () => {
+      cancelado = true
+    }
   }, [barrio])
 
-  return { salas, centro, loading }
+  const loading = resultado?.barrio !== barrio
+
+  return {
+    salas: loading ? [] : resultado.salas,
+    centro: resultado?.centro ?? CENTRO_CABA,
+    loading,
+  }
 }
