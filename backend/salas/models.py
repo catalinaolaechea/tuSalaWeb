@@ -1,7 +1,12 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
-from .utils import (obtener_datos_direccion , construir_direccion ,separar_direccion_de_barrio)
+from .utils import (
+    construir_direccion,
+    normalizar,
+    obtener_datos_direccion,
+    punto_en_multipoligono,
+)
 
 class Sala(models.Model):
 
@@ -98,3 +103,66 @@ class Sala(models.Model):
 
     def __str__(self):
         return self.nombre
+
+class Barrio(models.Model):
+    """Los 48 barrios oficiales de CABA, con su centro y su contorno.
+
+    Se cargan solos con la migración 0005 (datos en salas/datos/barrios_caba.json),
+    así buscar un barrio o calcular el punto medio no depende de Nominatim.
+    """
+
+    nombre = models.CharField(max_length=60, unique=True)
+    # "Núñez" -> "nunez": para comparar sin mayúsculas ni tildes
+    nombre_normalizado = models.CharField(max_length=60, unique=True, editable=False)
+
+    # Centro del barrio
+    latitud = models.FloatField()
+    longitud = models.FloatField()
+
+    # Contorno en formato GeoJSON MultiPolygon: [[[[lng, lat], ...]]]
+    limite = models.JSONField()
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def save(self, *args, **kwargs):
+        self.nombre_normalizado = normalizar(self.nombre)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.nombre
+
+    def contiene(self, lat, lng):
+        return punto_en_multipoligono(lng, lat, self.limite)
+
+    @classmethod
+    def buscar(cls, texto):
+        """'nuñez', 'NÚÑEZ' o 'paternal' -> el Barrio que corresponde (o None)."""
+        clave = normalizar(texto)
+        if not clave:
+            return None
+
+        exacto = cls.objects.filter(nombre_normalizado=clave).first()
+        if exacto:
+            return exacto
+
+        # "paternal" -> "La Paternal", solo si hay un único barrio que coincide
+        parecidos = list(cls.objects.filter(nombre_normalizado__contains=clave)[:2])
+        return parecidos[0] if len(parecidos) == 1 else None
+
+    @classmethod
+    def en_punto(cls, lat, lng):
+        """El barrio donde cae el punto, o None si está fuera de CABA."""
+        for barrio in cls.objects.all():
+            if barrio.contiene(lat, lng):
+                return barrio
+        return None
+
+    @classmethod
+    def mas_cercano(cls, lat, lng):
+        """El barrio con el centro más cercano (para puntos fuera de CABA, ej. en el río)."""
+        return min(
+            cls.objects.all(),
+            key=lambda b: (b.latitud - lat) ** 2 + (b.longitud - lng) ** 2,
+            default=None,
+        )
