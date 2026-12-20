@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from .utils import (obtener_datos_direccion , construir_direccion ,separar_direccion_de_barrio)
 
 class Sala(models.Model):
@@ -65,6 +66,15 @@ class Sala(models.Model):
 
     activa = models.BooleanField(default=True) 
     creada_en = models.DateTimeField(auto_now_add=True)
+
+    def clean(self):
+        
+        super().clean()
+
+        if self.estado == "aprobada" and not (self.barrio or "").strip():
+            raise ValidationError(
+                {"barrio": "Completá el barrio antes de aprobar la sala."}
+            )
 
     def save(self, *args, **kwargs):
 
