@@ -78,12 +78,8 @@ class Sala(models.Model):
 
     def save(self, *args, **kwargs):
 
-        direccion_sin_barrio, barrio = separar_direccion_de_barrio(self.direccion)
-
-        self.direccion = direccion_sin_barrio
-
-        if barrio and not self.barrio:
-            self.barrio = barrio
+        # La dirección se guarda tal cual la escribieron (con piso, local, etc.).
+        # El barrio sale del campo barrio o, si está vacío, del geolocalizador.
 
         direccion_para_geocoder = construir_direccion(self.direccion, self.barrio)
 
