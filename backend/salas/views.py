@@ -3,10 +3,9 @@ from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from django.db.models import Avg
 from .serializers import SalaSerializer, SalaPropuestaSerializer
-from .utils import (obtener_coordenadas_barrio, obtener_coordenadas_barrios, calcular_centro , obtener_barrio_desde_coordenadas)
-from .models import Sala
+from .utils import calcular_centro, normalizar
+from .models import Barrio, Sala
 
 CENTRO_CABA = {
     "lat": -34.6037,
@@ -87,28 +86,32 @@ def salas_por_barrio(request):
     # si el usuario completa un barrio
     if barrio:
         barrio = barrio.strip()
+        barrio_oficial = Barrio.buscar(barrio)
 
-        salas = Sala.objects.filter(
-            barrio__iexact=barrio,
-            estado="aprobada",
-            activa=True
-        )
+        # Comparamos sin mayúsculas ni tildes: "Nuñez", "núñez" y "Núñez" son lo mismo.
+        claves = {normalizar(barrio)}
+        if barrio_oficial:
+            claves.add(barrio_oficial.nombre_normalizado)
 
-        # si existen salas en ese barrio -> centro promedio
-        if salas.exists():
-            centro = salas.aggregate(
-                lat=Avg("latitud"),
-                lng=Avg("longitud")
-            )
+        aprobadas = Sala.objects.filter(estado="aprobada", activa=True)
+        salas = [s for s in aprobadas if normalizar(s.barrio) in claves]
 
-        # si no existen salas -> centro del barrio
+        ubicadas = [
+            {"lat": s.latitud, "lng": s.longitud}
+            for s in salas
+            if s.latitud is not None and s.longitud is not None
+        ]
+
+        # si existen salas ubicadas en ese barrio -> centro promedio
+        if ubicadas:
+            centro = calcular_centro(ubicadas)
+
+        # si no -> centro del barrio (guardado en la base, sin Nominatim)
+        elif barrio_oficial:
+            centro = {"lat": barrio_oficial.latitud, "lng": barrio_oficial.longitud}
+
         else:
-            coords = obtener_coordenadas_barrio(barrio)
-
-            if coords:
-                centro = coords
-            else:
-                centro = CENTRO_CABA
+            centro = CENTRO_CABA
 
     # si el usuario no puso barrio
     else:
@@ -136,11 +139,12 @@ def sugerencias_barrios(request):
         return Response([])
 
     barrios = (
-        Sala.objects
-        .filter(barrio__icontains=q, estado="aprobada", activa=True)
-        .values_list("barrio", flat=True)
-        .distinct()
+        Barrio.objects
+        .filter(nombre_normalizado__contains=normalizar(q))
+        .values_list("nombre", flat=True)
     )
+
+    return Response(list(barrios))
 
     return Response(list(barrios))
 
@@ -152,21 +156,39 @@ def punto_medio(request):
     if not barrios:
         return Response({"error": "Debe enviar al menos un barrio"}, status=400)
 
-    coordenadas = obtener_coordenadas_barrios(barrios)
+    encontrados = []
+    no_encontrados = []
 
-    if not coordenadas:
-        return Response({"error": "No se pudieron obtener coordenadas"}, status=400)
+    for nombre in barrios:
+        barrio = Barrio.buscar(nombre)
+        if barrio:
+            encontrados.append(barrio)
+        else:
+            no_encontrados.append(nombre)
 
-    centro = calcular_centro(coordenadas)
-
-    barrio = None
-    if centro:
-        barrio = obtener_barrio_desde_coordenadas(
-            centro["lat"],
-            centro["lng"]
+    if not encontrados:
+        return Response(
+            {
+                "error": "No reconocimos ningún barrio de CABA",
+                "no_encontrados": no_encontrados,
+            },
+            status=400,
         )
+
+    centro = calcular_centro(
+        [{"lat": b.latitud, "lng": b.longitud} for b in encontrados]
+    )
+
+    # El barrio donde cae el centro. Si cae fuera de CABA (ej. en el río),
+    # el que tenga el centro más cercano.
+    barrio_centro = (
+        Barrio.en_punto(centro["lat"], centro["lng"])
+        or Barrio.mas_cercano(centro["lat"], centro["lng"])
+    )
 
     return Response({
         "centro": centro,
-        "barrio": barrio
-    })
+        "barrio": barrio_centro.nombre if barrio_centro else None,
+        "no_encontrados": no_encontrados,
+    })    
+    
