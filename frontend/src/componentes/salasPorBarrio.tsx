@@ -1,5 +1,5 @@
 import { useSearchParams } from "react-router-dom"
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet"
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet"
 import { 
   Box, 
   Heading, 
@@ -8,12 +8,22 @@ import {
   useDisclosure
 } from "@chakra-ui/react"
 import "leaflet/dist/leaflet.css"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import DetalleDeLaSala from "./detalleDeSala"
 import type { Sala } from "../types/sala"
 import { formatearBarrio } from "../utils/formateo"
 import { useSalas } from "../hooks/useSalas"
+
+function RecentrarMapa({ centro }: { centro: [number, number] }) {
+  const map = useMap()
+
+  useEffect(() => {
+    map.setView(centro, map.getZoom())
+  }, [map, centro])
+
+  return null
+}
 
 export default function SalasPorBarrio() {
   const { open , onOpen, onClose } = useDisclosure()
@@ -49,30 +59,30 @@ export default function SalasPorBarrio() {
       {loading && <Text>Cargando salas...</Text>}
 
       {/* MAPA */}
-      {!loading && (
-        <Box borderRadius="lg" overflow="hidden" boxShadow="md" mb={8}>
-          <MapContainer
-            center={centro}
-            zoom={12}
-            style={{ height: "420px", width: "100%" }}
-          >
-            <TileLayer
-              attribution="&copy; OpenStreetMap contributors"
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
+      <Box borderRadius="lg" overflow="hidden" boxShadow="md" mb={8}>
+        <MapContainer
+          center={centro}
+          zoom={12}
+          style={{ height: "420px", width: "100%" }}
+        >
+          <RecentrarMapa centro={centro} />
 
-            {/* MARCADORES */}
-            {salasConCoords.map((sala) => (
-              <Marker key={sala.id} position={[sala.latitud, sala.longitud]}>
-                <Popup>
-                  <strong>{sala.nombre}</strong>
-                  <p>{sala.direccion}</p>
-                </Popup>
-              </Marker>
-            ))}
-          </MapContainer>
-        </Box>
-      )}
+          <TileLayer
+            attribution="&copy; OpenStreetMap contributors"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+
+          {/* MARCADORES */}
+          {salasConCoords.map((sala) => (
+            <Marker key={sala.id} position={[sala.latitud, sala.longitud]}>
+              <Popup>
+                <strong>{sala.nombre}</strong>
+                <p>{sala.direccion}</p>
+              </Popup>
+            </Marker>
+          ))}
+        </MapContainer>
+      </Box>
 
       {/* CARDS */}
       <VStack gap={4} align="stretch">
