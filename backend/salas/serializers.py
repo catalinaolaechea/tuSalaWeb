@@ -18,11 +18,19 @@ class SalaSerializer(serializers.ModelSerializer):
             "longitud",
             "instagram",
             "telefono_whatsapp",
-            "calificacion",
-            "precio",
         ]
         read_only_fields = fields
+    
+    def to_representation(self, sala):
+        datos = super().to_representation(sala)
 
+        resumen = sala.resumen_valoraciones()
+        datos["resumen"] = resumen
+        promedio = resumen["promedio"]
+        datos["calificacion"] = int(promedio + 0.5) if promedio is not None else None
+        datos["precio"] = resumen["precio_mayoritario"]
+
+        return datos
 
 class SalaPropuestaSerializer(serializers.ModelSerializer):
     """Lo que un visitante puede mandar al proponer una sala nueva.

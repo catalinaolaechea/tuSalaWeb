@@ -5,6 +5,7 @@ from .utils import (
     normalizar,
     obtener_datos_direccion,
     punto_en_multipoligono,
+    resumir_valoraciones,
 )
 
 class Sala(models.Model):
@@ -41,18 +42,6 @@ class Sala(models.Model):
     instagram = models.CharField(max_length=100, null=True, blank=True)
     telefono_whatsapp = models.CharField(max_length=20, null=True, blank=True)
 
-    calificacion = models.IntegerField(
-        choices=OPCIONES_CALIFICACION, 
-        null=True, 
-        blank=True
-    )
-
-    precio = models.IntegerField(
-        choices=OPCIONES_PRECIO, 
-        null=True, 
-        blank=True
-    )
-
     estado = models.CharField(
         max_length=20,
         choices=ESTADO_OPCIONES,
@@ -70,6 +59,12 @@ class Sala(models.Model):
 
     activa = models.BooleanField(default=True) 
     creada_en = models.DateTimeField(auto_now_add=True)
+
+    def resumen_valoraciones(self):
+        aprobadas = getattr(self, "valoraciones_aprobadas", None)
+        if aprobadas is None:
+            aprobadas = list(self.valoraciones.filter(estado="aprobada"))
+        return resumir_valoraciones(aprobadas)    
 
     def clean(self):
         
