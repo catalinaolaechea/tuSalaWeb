@@ -1,7 +1,11 @@
+import json
 import unicodedata
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
-from geopy.geocoders import Nominatim
-
+USIG_URL = "https://servicios.usig.buenosaires.gob.ar/normalizar/"
+USIG_ESPERA = 10  
+NOMBRES_DE_CABA = {"caba", "capital", "capital federal", "ciudad autonoma de buenos aires"}
 
 def normalizar(texto):
     """'  Núñez ' -> 'nunez'. Sirve para comparar nombres sin mayúsculas ni tildes."""
@@ -36,38 +40,51 @@ def punto_en_multipoligono(x, y, multipoligono):
             return True
     return False
 
-def construir_direccion(direccion, barrio):
-    if barrio:
-        return f"{direccion}, {barrio}"
-    return direccion
-
-## de una dirección
-def obtener_datos_direccion(direccion):
-    geolocator = Nominatim(user_agent="tuSalaWeb")
+def consultar_usig(direccion):
+    parametros = urlencode({"direccion": direccion, "geocodificar": "TRUE", "srid": 4326})
+    try:
+        with urlopen(f"{USIG_URL}?{parametros}", timeout=5) as respuesta:
+            cuerpo = respuesta.read()
+            charset = respuesta.headers.get_content_charset() or "utf-8"
+    except OSError:
+        return []
+    try:
+        texto = cuerpo.decode(charset)
+    except (UnicodeDecodeError, LookupError):
+        texto = cuerpo.decode("latin-1")
 
     try:
-        location = geolocator.geocode(
-            f"{direccion}, Buenos Aires, Argentina",
-            addressdetails=True
-        )
+        return json.loads(texto).get("direccionesNormalizadas") or []
+    except (ValueError, AttributeError):
+        return []
 
-        if location:
-            address = location.raw.get("address", {})
+def es_de_caba(texto):
+    """True si el texto es "CABA" o el nombre de un barrio porteño ("Palermo")."""
+    from .models import Barrio 
 
-            barrio = (
-                address.get("suburb")
-                or address.get("neighbourhood")
-                or address.get("city_district")
-            )
+    clave = normalizar(texto)
+    return clave in NOMBRES_DE_CABA or Barrio.buscar(clave) is not None
 
-            return {
-                "lat": location.latitude,
-                "lng": location.longitude,
-                "barrio": barrio
-            }
 
-    except:
-        pass
+def obtener_datos_direccion(direccion):
+    completa = direccion.strip()
+    calle_y_altura, *resto = [parte.strip() for parte in completa.split(",")]
+    resto = [parte for parte in resto if parte]
+
+    if not resto or any(es_de_caba(parte) for parte in resto):
+        intentos = [calle_y_altura]
+    else:
+        intentos = [completa, calle_y_altura]
+
+    for texto in intentos:
+        for resultado in consultar_usig(texto):
+            coordenadas = resultado.get("coordenadas") or {}
+            if coordenadas.get("x") is not None and coordenadas.get("y") is not None:
+                return {
+                    "lat": float(coordenadas["y"]),
+                    "lng": float(coordenadas["x"]),
+                    "localidad": resultado.get("nombre_localidad"),
+                }
 
     return None
 

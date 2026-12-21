@@ -2,7 +2,6 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from .utils import (
-    construir_direccion,
     normalizar,
     obtener_datos_direccion,
     punto_en_multipoligono,
@@ -80,31 +79,25 @@ class Sala(models.Model):
             raise ValidationError(
                 {"barrio": "Completá el barrio antes de aprobar la sala."}
             )
-
+    
     def save(self, *args, **kwargs):
-
-        # La dirección se guarda tal cual la escribieron (con piso, local, etc.).
-        # El barrio sale del campo barrio o, si está vacío, del geolocalizador.
-
-        direccion_para_geocoder = construir_direccion(self.direccion, self.barrio)
-
+        localidad = None
         if self.direccion and (self.latitud is None or self.longitud is None):
-
-            datos = obtener_datos_direccion(direccion_para_geocoder)
-
+            datos = obtener_datos_direccion(self.direccion)
             if datos:
                 self.latitud = datos["lat"]
                 self.longitud = datos["lng"]
+                localidad = datos["localidad"]
 
-                if not self.barrio and datos["barrio"]:
-                    self.barrio = datos["barrio"]
+        sin_barrio = not (self.barrio or "").strip()
+        if sin_barrio and self.latitud is not None and self.longitud is not None:
+            oficial = Barrio.en_punto(self.latitud, self.longitud)
+            if oficial:
+                self.barrio = oficial.nombre
+            elif localidad and normalizar(localidad) != "caba":
+                self.barrio = localidad
 
         super().save(*args, **kwargs)
-
-    def __str__(self):
-        return self.nombre
-
-
 
 class Valoracion(models.Model):
 
