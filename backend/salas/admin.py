@@ -36,8 +36,6 @@ class SalaAdmin(admin.ModelAdmin):
 
     inlines = [ValoracionInline]
 
-    exclude = ["precio", "calificacion"]
-
     list_filter = ["estado", "barrio", "activa"]
     search_fields = ["nombre", "direccion", "barrio", "instagram"]
 

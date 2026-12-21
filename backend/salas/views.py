@@ -5,46 +5,66 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from .serializers import SalaSerializer, SalaPropuestaSerializer
 from .utils import calcular_centro, normalizar
-from .models import Barrio, Sala
+from .models import Barrio, Sala , Valoracion
+from django.db.models import Avg, Count, F, Prefetch, Q
 
 CENTRO_CABA = {
     "lat": -34.6037,
     "lng": -58.3816
 }
 
+
 ORDENES_PERMITIDOS = {
-    "nombre", "-nombre",
-    "precio", "-precio",
-    "calificacion", "-calificacion",
-    "creada_en", "-creada_en",
+    "nombre": "nombre",
+    "-nombre": "-nombre",
+    "promedio": F("promedio").asc(nulls_last=True),
+    "-promedio": F("promedio").desc(nulls_last=True),
+    "opiniones": "cantidad_opiniones",
+    "-opiniones": "-cantidad_opiniones",
+    "creada_en": "creada_en",
+    "-creada_en": "-creada_en",
 }
+
+
+def salas_publicas():
+    return Sala.objects.filter(activa=True, estado="aprobada").prefetch_related(
+        Prefetch(
+            "valoraciones",
+            queryset=Valoracion.objects.filter(estado="aprobada"),
+            to_attr="valoraciones_aprobadas",
+        )
+    )
 
 ## en la pagina los usuarios solo pueden ver las salas aprobadas por el administrador
 @api_view(['GET', 'POST'])
 def lista_salas(request):
     if request.method == 'GET':
-        salas = Sala.objects.filter(activa=True, estado="aprobada")
+        aprobadas = Q(valoraciones__estado="aprobada")
+        salas = salas_publicas().annotate(
+            promedio=Avg("valoraciones__calificacion", filter=aprobadas),
+            cantidad_opiniones=Count("valoraciones", filter=aprobadas),
+        )
 
         barrio = request.GET.get('barrio')
         precio = request.GET.get('precio')
         calificacion = request.GET.get('calificacion')
 
-        ## filtros
+        ## FILTROS
         if barrio:
             salas = salas.filter(barrio__iexact=barrio)
 
-        if precio:
-            salas = salas.filter(precio=precio)
-
         if calificacion:
-            salas = salas.filter(calificacion=calificacion)
+            salas = salas.filter(promedio__gte=calificacion)
 
         # ORDENAMIENTO
         ordering = request.GET.get('ordering')
-        if ordering in ORDENES_PERMITIDOS:
-            salas = salas.order_by(ordering)
-        else:
-            salas = salas.order_by("nombre")
+        salas = salas.order_by(ORDENES_PERMITIDOS.get(ordering, "nombre"))
+
+        if precio:
+            salas = [
+                sala for sala in salas
+                if str(sala.resumen_valoraciones()["precio_mayoritario"]) == precio
+            ]
 
         # PAGINACIÓN
         paginator = PageNumberPagination()
@@ -66,13 +86,7 @@ def lista_salas(request):
 
 @api_view(['GET'])
 def detalle_sala(request, id):
-    sala = get_object_or_404(
-        Sala,
-        id=id,
-        estado="aprobada",
-        activa=True
-    )
-
+    sala = get_object_or_404(salas_publicas(), id=id)
     serializer = SalaSerializer(sala)
     return Response(serializer.data)
 
@@ -93,8 +107,7 @@ def salas_por_barrio(request):
         if barrio_oficial:
             claves.add(barrio_oficial.nombre_normalizado)
 
-        aprobadas = Sala.objects.filter(estado="aprobada", activa=True)
-        salas = [s for s in aprobadas if normalizar(s.barrio) in claves]
+        salas = [s for s in salas_publicas() if normalizar(s.barrio) in claves]
 
         ubicadas = [
             {"lat": s.latitud, "lng": s.longitud}
@@ -115,11 +128,7 @@ def salas_por_barrio(request):
 
     # si el usuario no puso barrio
     else:
-
-        salas = Sala.objects.filter(
-            estado="aprobada",
-            activa=True
-        ).order_by("?")[:10]
+        salas = salas_publicas().order_by("?")[:10]
 
         centro = CENTRO_CABA
 

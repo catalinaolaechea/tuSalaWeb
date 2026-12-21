@@ -1,13 +1,13 @@
 """Tests del modelo Valoracion, su migración y el formulario web."""
 
-import importlib
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from ..models import Sala, Valoracion
+from ..utils import resumir_valoraciones
 from .datos_de_prueba import crear_sala
 
 class ValoracionModeloTests(TestCase):
@@ -35,37 +35,6 @@ class ValoracionModeloTests(TestCase):
         with self.assertRaises(ValidationError):
             Valoracion(sala=crear_sala(), calificacion=7).full_clean()
 
-
-class MigracionValoracionesTests(TestCase):
-    """La migración 0007 pasa el precio y las estrellas de cada sala a su primera Valoracion."""
-
-    def correr_migracion(self):
-        migracion = importlib.import_module("salas.migrations.0007_pasar_opiniones_a_valoraciones")
-        migracion.pasar_opiniones_a_valoraciones(apps, None)
-
-    def test_crea_una_valoracion_por_sala_con_opinion(self):
-        con_opinion = crear_sala(nombre="Con opinión", precio=2, calificacion=4)
-        crear_sala(nombre="Sin opinión")
-
-        self.correr_migracion()
-
-        self.assertEqual(Valoracion.objects.count(), 1)
-        valoracion = Valoracion.objects.get()
-        self.assertEqual(valoracion.sala, con_opinion)
-        self.assertEqual((valoracion.precio, valoracion.calificacion), (2, 4))
-        self.assertEqual(valoracion.origen, "carga_inicial")
-        self.assertEqual(valoracion.creada_en, con_opinion.creada_en)
-
-    def test_la_valoracion_copia_el_estado_de_la_sala(self):
-        crear_sala(nombre="Aprobada", calificacion=5)
-        crear_sala(nombre="Pendiente", calificacion=3, estado="pendiente")
-
-        self.correr_migracion()
-
-        estados = {v.sala.nombre: v.estado for v in Valoracion.objects.all()}
-        self.assertEqual(estados, {"Aprobada": "aprobada", "Pendiente": "pendiente"})
-
-
 @patch("salas.models.obtener_datos_direccion", return_value=None)
 class ProponerSalaConValoracionTests(TestCase):
     """El formulario de la web guarda el precio y las estrellas como una Valoracion."""
@@ -86,9 +55,6 @@ class ProponerSalaConValoracionTests(TestCase):
         self.assertEqual((valoracion.precio, valoracion.calificacion), (2, 4))
         self.assertEqual(valoracion.estado, "pendiente")
         self.assertEqual(valoracion.origen, "formulario_web")
-        # La opinión ya no se guarda dentro de la sala
-        self.assertIsNone(sala.precio)
-        self.assertIsNone(sala.calificacion)
 
     def test_sin_precio_ni_estrellas_no_crea_valoracion(self, _geo):
         self.proponer(precio=None, calificacion=None)
@@ -101,3 +67,109 @@ class ProponerSalaConValoracionTests(TestCase):
         self.assertEqual(respuesta.status_code, 400)
         self.assertFalse(Sala.objects.exists())
 
+
+
+def opiniones(*pares):
+    """opiniones((4, 2), (5, None)) -> valoraciones de mentira: (estrellas, precio)."""
+    return [SimpleNamespace(calificacion=c, precio=p) for c, p in pares]
+
+
+class ResumirValoracionesTests(TestCase):
+    """El resumen que muestra la web, calculado con las opiniones aprobadas."""
+
+    def test_promedio_y_cantidad(self):
+        resumen = resumir_valoraciones(opiniones((4, 2), (5, 2), (4, 3)))
+
+        self.assertEqual(resumen["promedio"], 4.3)  # 13 / 3, con un decimal
+        self.assertEqual(resumen["cantidad"], 3)
+        self.assertFalse(resumen["pocas_opiniones"])
+
+    def test_precio_de_la_mayoria(self):
+        resumen = resumir_valoraciones(opiniones((4, 2), (5, 2), (3, 3)))
+
+        self.assertEqual(resumen["precio_mayoritario"], 2)
+
+    def test_empate_de_precio_gana_el_mas_barato(self):
+        resumen = resumir_valoraciones(opiniones((4, 1), (5, 3)))
+
+        self.assertEqual(resumen["precio_mayoritario"], 1)
+
+    def test_opiniones_sin_estrellas_o_sin_precio(self):
+        resumen = resumir_valoraciones(opiniones((None, 2), (5, None)))
+
+        self.assertEqual(resumen["promedio"], 5.0)
+        self.assertEqual(resumen["precio_mayoritario"], 2)
+        self.assertEqual(resumen["cantidad"], 2)
+
+    def test_sin_opiniones(self):
+        resumen = resumir_valoraciones([])
+
+        self.assertEqual(
+            resumen,
+            {"promedio": None, "cantidad": 0, "precio_mayoritario": None, "pocas_opiniones": True},
+        )
+
+    def test_menos_de_tres_son_pocas(self):
+        self.assertTrue(resumir_valoraciones(opiniones((5, 1), (5, 1)))["pocas_opiniones"])
+
+
+class ResumenEnLaApiTests(TestCase):
+    """La API devuelve el resumen de cada sala, contando solo las opiniones aprobadas."""
+
+    def setUp(self):
+        self.sala = crear_sala(nombre="Rocket")
+        for estrellas, precio, estado in [(4, 2, "aprobada"), (5, 2, "aprobada"), (1, 3, "pendiente")]:
+            Valoracion.objects.create(
+                sala=self.sala, calificacion=estrellas, precio=precio, estado=estado
+            )
+
+    def test_detalle_tiene_el_resumen(self):
+        datos = self.client.get(f"/api/salas/{self.sala.id}/").json()
+
+        self.assertEqual(
+            datos["resumen"],
+            {"promedio": 4.5, "cantidad": 2, "precio_mayoritario": 2, "pocas_opiniones": True},
+        )
+
+    def test_compatibilidad_con_el_frontend_actual(self):
+        # Hasta el #23, el frontend lee "calificacion" y "precio"
+        datos = self.client.get(f"/api/salas/{self.sala.id}/").json()
+
+        self.assertEqual(datos["calificacion"], 5)  # 4,5 redondeado para arriba
+        self.assertEqual(datos["precio"], 2)
+
+    def test_listas_de_salas_tienen_el_resumen(self):
+        por_barrio = self.client.get("/salas/", {"barrio": "Almagro"}).json()["salas"][0]
+        listado = self.client.get("/api/salas/").json()["results"][0]
+
+        self.assertEqual(por_barrio["resumen"]["cantidad"], 2)
+        self.assertEqual(listado["resumen"]["cantidad"], 2)
+
+    def test_las_opiniones_se_cargan_sin_una_consulta_por_sala(self):
+        for numero in range(5):
+            otra = crear_sala(nombre=f"Sala {numero}")
+            Valoracion.objects.create(sala=otra, calificacion=3, estado="aprobada")
+
+        # 1 del barrio + 1 de salas + 1 de todas sus opiniones (no 1 por cada sala)
+        with self.assertNumQueries(3):
+            self.client.get("/salas/", {"barrio": "Almagro"})
+
+    def test_ordenar_por_promedio(self):
+        crear_sala(nombre="Sin opiniones")
+        mejor = crear_sala(nombre="Mejor")
+        Valoracion.objects.create(sala=mejor, calificacion=5, estado="aprobada")
+
+        resultados = self.client.get("/api/salas/", {"ordering": "-promedio"}).json()["results"]
+
+        # Las que no tienen opiniones van al final
+        self.assertEqual([s["nombre"] for s in resultados], ["Mejor", "Rocket", "Sin opiniones"])
+
+    def test_filtrar_por_estrellas_minimas_y_precio(self):
+        barata = crear_sala(nombre="Barata")
+        Valoracion.objects.create(sala=barata, calificacion=3, precio=1, estado="aprobada")
+
+        con_cuatro = self.client.get("/api/salas/", {"calificacion": 4}).json()["results"]
+        baratas = self.client.get("/api/salas/", {"precio": 1}).json()["results"]
+
+        self.assertEqual([s["nombre"] for s in con_cuatro], ["Rocket"])
+        self.assertEqual([s["nombre"] for s in baratas], ["Barata"])

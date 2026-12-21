@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 import unicodedata
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -98,4 +99,31 @@ def calcular_centro(coordenadas):
     return {
         "lat": lat_prom,
         "lng": lng_prom
+    }
+
+
+
+MINIMO_OPINIONES = 3  
+
+
+def resumir_valoraciones(valoraciones):
+    """Resumen de una lista de valoraciones (ya filtradas: solo las aprobadas).
+
+    {"promedio": 4.3, "cantidad": 7, "precio_mayoritario": 2, "pocas_opiniones": False}
+    """
+    estrellas = [v.calificacion for v in valoraciones if v.calificacion is not None]
+    precios = [v.precio for v in valoraciones if v.precio is not None]
+
+    promedio = round(sum(estrellas) / len(estrellas), 1) if estrellas else None
+
+    precio_mayoritario = None
+    if precios:
+        votos = Counter(precios)  
+        precio_mayoritario = min(votos, key=lambda precio: (-votos[precio], precio))
+
+    return {
+        "promedio": promedio,
+        "cantidad": len(valoraciones),
+        "precio_mayoritario": precio_mayoritario,
+        "pocas_opiniones": len(valoraciones) < MINIMO_OPINIONES,
     }
