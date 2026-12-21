@@ -104,6 +104,52 @@ class Sala(models.Model):
     def __str__(self):
         return self.nombre
 
+
+
+class Valoracion(models.Model):
+
+    ORIGEN_OPCIONES = [
+        ("carga_inicial", "Carga inicial"),  
+        ("formulario_web", "Formulario web"),
+        ("formulario_google", "Formulario de Google"),
+        ("admin", "Admin"),
+    ]
+
+    sala = models.ForeignKey(
+        Sala,
+        on_delete=models.CASCADE,  
+        related_name="valoraciones",  
+    )
+
+    precio = models.IntegerField(choices=Sala.OPCIONES_PRECIO, null=True, blank=True)
+    calificacion = models.IntegerField(
+        choices=Sala.OPCIONES_CALIFICACION, null=True, blank=True
+    )
+
+    estado = models.CharField(
+        max_length=20, choices=Sala.ESTADO_OPCIONES, default="pendiente"
+    )
+    origen = models.CharField(max_length=30, choices=ORIGEN_OPCIONES, default="admin")
+
+    usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
+
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creada_en"]
+        verbose_name = "valoración"
+        verbose_name_plural = "valoraciones"
+
+    def clean(self):
+        super().clean()
+        if self.precio is None and self.calificacion is None:
+            raise ValidationError("Completá al menos el precio o la calificación.")
+
+    def __str__(self):
+        estrellas = f"{self.calificacion}★" if self.calificacion else "sin estrellas"
+        precio = "$" * self.precio if self.precio else "sin precio"
+        return f"{self.sala} · {estrellas} · {precio}"
+
 class Barrio(models.Model):
     """Los 48 barrios oficiales de CABA, con su centro y su contorno.
 
