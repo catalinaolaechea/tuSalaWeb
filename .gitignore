@@ -4,6 +4,7 @@ venv/
 __pycache__/
 *.pyc
 db.sqlite3
+*.csv
 
 # dependencies
 node_modules

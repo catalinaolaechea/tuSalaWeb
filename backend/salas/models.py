@@ -125,7 +125,7 @@ class Valoracion(models.Model):
     origen = models.CharField(max_length=30, choices=ORIGEN_OPCIONES, default="admin")
 
     usuario = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True)
-
+    referencia_externa = models.CharField(max_length=100, unique=True, null=True, blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:
