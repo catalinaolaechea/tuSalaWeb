@@ -23,13 +23,7 @@ class SalaSerializer(serializers.ModelSerializer):
     
     def to_representation(self, sala):
         datos = super().to_representation(sala)
-
-        resumen = sala.resumen_valoraciones()
-        datos["resumen"] = resumen
-        promedio = resumen["promedio"]
-        datos["calificacion"] = int(promedio + 0.5) if promedio is not None else None
-        datos["precio"] = resumen["precio_mayoritario"]
-
+        datos["resumen"] = sala.resumen_valoraciones()
         return datos
 
 class SalaPropuestaSerializer(serializers.ModelSerializer):

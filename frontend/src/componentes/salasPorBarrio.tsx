@@ -11,6 +11,7 @@ import "leaflet/dist/leaflet.css"
 import { useEffect, useState } from "react"
 
 import DetalleDeLaSala from "./detalleDeSala"
+import ResumenOpiniones from "./resumenOpiniones"
 import type { Sala } from "../types/sala"
 import { formatearBarrio } from "../utils/formateo"
 import { useSalas } from "../hooks/useSalas"
@@ -112,6 +113,11 @@ export default function SalasPorBarrio() {
             <Text color="gray.600">
               {sala.direccion}, {sala.barrio}
             </Text>
+          
+            <Box mt={2}>
+              <ResumenOpiniones resumen={sala.resumen} compacto />
+            </Box>
+            
           </Box>
         ))}
 

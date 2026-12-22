@@ -131,12 +131,12 @@ class ResumenEnLaApiTests(TestCase):
             {"promedio": 4.5, "cantidad": 2, "precio_mayoritario": 2, "pocas_opiniones": True},
         )
 
-    def test_compatibilidad_con_el_frontend_actual(self):
-        # Hasta el #23, el frontend lee "calificacion" y "precio"
+    def test_ya_no_devuelve_los_campos_viejos(self):
+        # Desde el #23 el frontend usa solo el resumen
         datos = self.client.get(f"/api/salas/{self.sala.id}/").json()
 
-        self.assertEqual(datos["calificacion"], 5)  # 4,5 redondeado para arriba
-        self.assertEqual(datos["precio"], 2)
+        self.assertNotIn("calificacion", datos)
+        self.assertNotIn("precio", datos) 
 
     def test_listas_de_salas_tienen_el_resumen(self):
         por_barrio = self.client.get("/salas/", {"barrio": "Almagro"}).json()["salas"][0]
