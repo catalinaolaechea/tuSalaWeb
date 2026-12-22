@@ -11,8 +11,9 @@ import {
 } from "@chakra-ui/react"
 import { Text , Link } from "@chakra-ui/react"
 import type { Props } from "../types/sala"
-import { MapPin, Instagram, Phone, CircleDollarSign, Award } from "lucide-react"
-import { Stars } from "../utils/starsRender"
+import { MapPin, Instagram, Phone, Award } from "lucide-react"
+import ResumenOpiniones from "./resumenOpiniones"
+
 export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
   return (
     <DialogRoot
@@ -68,35 +69,14 @@ export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
                 
                 )}
 
-                {sala.calificacion && (
-                  <HStack justify="space-between" w="100%">
-                    <HStack gap={2}>
-                      <Award size={18} color="grey"/>
-                      <Text fontWeight="medium">Calificación</Text>
-                    </HStack>
-                    <HStack>
-                      <Stars calificacion={sala.calificacion} />
-                      <Text color="gray.500">
-                        ({sala.calificacion}/5)
-                      </Text>
-                    </HStack>
+                <VStack align="start" gap={2} w="100%" pt={2} borderTopWidth="1px">
+                  <HStack gap={2}>
+                    <Award size={18} color="grey"/>
+                    <Text fontWeight="medium">Opiniones de músicos</Text>
                   </HStack>
-                  
-                )}
+                  <ResumenOpiniones resumen={sala.resumen} />
+                </VStack>
 
-                {sala.precio && (
-                  <HStack justify="space-between" w="100%">
-                    <HStack gap={2}>
-                      <CircleDollarSign size={18} color="gold"/> 
-                      <Text fontWeight="medium">Precio</Text>
-                    </HStack>
-                    <HStack>
-                      <Text fontWeight="bold">
-                        {Array.from({ length: sala.precio }).map(() => "$").join(" ")}
-                      </Text>
-                    </HStack>
-                  </HStack>
-                )}
               </VStack>
             )}
           </DialogBody>

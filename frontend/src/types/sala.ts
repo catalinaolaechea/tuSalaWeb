@@ -12,6 +12,14 @@ export type Coordenadas = {
   lng: number
 }
 
+// Resumen de las opiniones aprobadas de una sala (lo calcula el backend)
+export type ResumenValoraciones = {
+  promedio: number | null          // estrellas, con un decimal: 4.3
+  cantidad: number                 // cuántas opiniones aprobadas
+  precio_mayoritario: number | null // 1 bajo, 2 medio, 3 alto
+  pocas_opiniones: boolean         // menos de 3
+}
+
 export type Sala = {
   id: number
   nombre: string
@@ -21,8 +29,7 @@ export type Sala = {
   telefono_whatsapp: string | null
   instagram: string | null
 
-  precio: number | null
-  calificacion: number | null
+  resumen: ResumenValoraciones
 
   latitud: number | null
   longitud: number | null
@@ -48,8 +55,9 @@ export type Mensaje = {
 }
 
 export type StarsProps = {
-  calificacion: number
+  calificacion: number 
   onChange?: (value: number) => void
+  size?: number
 }
 
 export type PuntoMedioResponse = {
