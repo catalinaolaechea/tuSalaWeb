@@ -12,12 +12,11 @@ export type Coordenadas = {
   lng: number
 }
 
-// Resumen de las opiniones aprobadas de una sala (lo calcula el backend)
 export type ResumenValoraciones = {
-  promedio: number | null          // estrellas, con un decimal: 4.3
-  cantidad: number                 // cuántas opiniones aprobadas
-  precio_mayoritario: number | null // 1 bajo, 2 medio, 3 alto
-  pocas_opiniones: boolean         // menos de 3
+  promedio: number | null          
+  cantidad: number                 
+  precio_mayoritario: number | null 
+  pocas_opiniones: boolean         
 }
 
 export type Sala = {
@@ -35,9 +34,14 @@ export type Sala = {
   longitud: number | null
 }
 
+export type SalaCercana = Sala & {
+  distancia_km: number
+}
+
 export type RespuestaAPI = {
   centro: Coordenadas | null
   salas: Sala[]
+  cercanas: SalaCercana[] 
 }
 
 
