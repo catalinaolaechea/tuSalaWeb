@@ -7,6 +7,7 @@ from .serializers import SalaPropuestaSerializer, SalaSerializer, ValoracionProp
 from .utils import calcular_centro, normalizar
 from .models import Barrio, Sala , Valoracion
 from django.db.models import Avg, Count, F, Prefetch, Q
+from .utils import calcular_centro, distancia_km, normalizar, obtener_datos_direccion
 
 CENTRO_CABA = {
     "lat": -34.6037,
@@ -25,6 +26,21 @@ ORDENES_PERMITIDOS = {
     "-creada_en": "-creada_en",
 }
 
+CANTIDAD_CERCANAS = 5
+
+
+def salas_cercanas(centro):
+    ubicadas = [s for s in salas_publicas() if s.latitud is not None and s.longitud is not None]
+    for sala in ubicadas:
+        sala.distancia = distancia_km(centro["lat"], centro["lng"], sala.latitud, sala.longitud)
+    ubicadas.sort(key=lambda sala: sala.distancia)
+
+    cercanas = []
+    for sala in ubicadas[:CANTIDAD_CERCANAS]:
+        datos = SalaSerializer(sala).data
+        datos["distancia_km"] = round(sala.distancia, 1)
+        cercanas.append(datos)
+    return cercanas
 
 def salas_publicas():
     return Sala.objects.filter(activa=True, estado="aprobada").prefetch_related(
@@ -126,17 +142,20 @@ def salas_por_barrio(request):
         else:
             centro = CENTRO_CABA
 
-    # si el usuario no puso barrio
+        cercanas = salas_cercanas(centro) if not salas and barrio_oficial else []
+
     else:
         salas = salas_publicas().order_by("?")[:10]
 
         centro = CENTRO_CABA
+        cercanas = []
 
     serializer = SalaSerializer(salas, many=True)
 
     return Response({
         "centro": centro,
-        "salas": serializer.data
+        "salas": serializer.data,
+        "cercanas": cercanas,
     })
 
 @api_view(['GET'])

@@ -1,4 +1,5 @@
 import json
+import math
 from collections import Counter
 import unicodedata
 from urllib.parse import urlencode
@@ -127,3 +128,16 @@ def resumir_valoraciones(valoraciones):
         "precio_mayoritario": precio_mayoritario,
         "pocas_opiniones": len(valoraciones) < MINIMO_OPINIONES,
     }
+
+
+RADIO_TIERRA_KM = 6371
+
+
+def distancia_km(lat1, lng1, lat2, lng2):
+    """Distancia en km entre dos puntos, siguiendo la curva de la Tierra (haversine)."""
+    lat1, lng1, lat2, lng2 = map(math.radians, (lat1, lng1, lat2, lng2))
+    a = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lng2 - lng1) / 2) ** 2
+    )
+    return 2 * RADIO_TIERRA_KM * math.asin(math.sqrt(a))

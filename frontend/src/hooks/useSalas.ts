@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react"
 import { getSalas } from "../services/salas"
-import type { Sala } from "../types/sala"
+import type { Sala, SalaCercana } from "../types/sala"
 
 const CENTRO_CABA: [number, number] = [-34.6037, -58.3816]
 
 type Resultado = {
   barrio: string | null
   salas: Sala[]
+  cercanas: SalaCercana[]
   centro: [number, number]
 }
 
@@ -24,12 +25,18 @@ export function useSalas(barrio: string | null) {
           barrio,
           salas: res.data.salas,
           centro: centro ? [centro.lat, centro.lng] : CENTRO_CABA,
+          cercanas: res.data.cercanas ?? [],
         })
       })
       .catch((err) => {
         console.error(err)
         if (cancelado) return
-        setResultado({ barrio, salas: [], centro: CENTRO_CABA })
+          setResultado({ 
+            barrio, 
+            salas: [], 
+            cercanas: [], 
+            centro: CENTRO_CABA 
+          })
       })
 
     return () => {
@@ -43,5 +50,6 @@ export function useSalas(barrio: string | null) {
     salas: loading ? [] : resultado.salas,
     centro: resultado?.centro ?? CENTRO_CABA,
     loading,
+    cercanas: loading ? [] : resultado.cercanas,
   }
 }
