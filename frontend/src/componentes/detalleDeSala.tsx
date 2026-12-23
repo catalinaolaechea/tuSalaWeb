@@ -1,4 +1,5 @@
 import {
+  Box,
   VStack,
   HStack,
   DialogRoot,
@@ -9,17 +10,27 @@ import {
   DialogCloseTrigger,
   DialogPositioner
 } from "@chakra-ui/react"
-import { Text , Link } from "@chakra-ui/react"
+import { Text , Link, Button } from "@chakra-ui/react"
+import { useState } from "react"
 import type { Props } from "../types/sala"
 import { MapPin, Instagram, Phone, Award } from "lucide-react"
 import ResumenOpiniones from "./resumenOpiniones"
+import FormularioOpinion from "./formularioOpinion"
 
 export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
+  const [opinando, setOpinando] = useState(false)
+
+  // Al cerrar, el formulario de opinión vuelve a quedar escondido
+  const cerrar = () => {
+    setOpinando(false)
+    onClose()
+  }
+
   return (
     <DialogRoot
       open={open}
       onOpenChange={(details) => {
-        if (!details.open) onClose()
+        if (!details.open) cerrar()
       }}
     >
       <DialogBackdrop />
@@ -75,6 +86,21 @@ export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
                     <Text fontWeight="medium">Opiniones de músicos</Text>
                   </HStack>
                   <ResumenOpiniones resumen={sala.resumen} />
+
+                  {opinando ? (
+                    <Box pt={2} w="100%">
+                      <FormularioOpinion key={sala.id} salaId={sala.id} />
+                    </Box>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      mt={2}
+                      onClick={() => setOpinando(true)}
+                    >
+                      Dejar mi opinión
+                    </Button>
+                  )}
                 </VStack>
 
               </VStack>

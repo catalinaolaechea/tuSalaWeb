@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from .serializers import SalaSerializer, SalaPropuestaSerializer
+from .serializers import SalaPropuestaSerializer, SalaSerializer, ValoracionPropuestaSerializer
 from .utils import calcular_centro, normalizar
 from .models import Barrio, Sala , Valoracion
 from django.db.models import Avg, Count, F, Prefetch, Q
@@ -200,4 +200,64 @@ def punto_medio(request):
         "barrio": barrio_centro.nombre if barrio_centro else None,
         "no_encontrados": no_encontrados,
     })    
-    
+
+
+
+@api_view(["GET"])
+def buscar_salas_por_nombre(request):
+    """¿La sala ya está cargada? Salas aprobadas con un nombre parecido a "q".
+
+    Lo usa el formulario de nueva sala para mostrar "¿Es alguna de estas?".
+    """
+    q = normalizar(request.GET.get("q", ""))
+    if len(q) < 3:
+        return Response([])
+
+    parecidas = [
+        sala for sala in Sala.objects.filter(estado="aprobada", activa=True).order_by("nombre")
+        if q in normalizar(sala.nombre)
+    ][:5]
+
+    return Response([
+        {"id": sala.id, "nombre": sala.nombre, "direccion": sala.direccion, "barrio": sala.barrio}
+        for sala in parecidas
+    ])
+
+
+
+
+@api_view(["GET"])
+def buscar_salas_por_nombre(request):
+    """¿La sala ya está cargada? Salas aprobadas con un nombre parecido a "q".
+
+    Lo usa el formulario de nueva sala para mostrar "¿Es alguna de estas?".
+    """
+    q = normalizar(request.GET.get("q", ""))
+    if len(q) < 3:
+        return Response([])
+
+    parecidas = [
+        sala for sala in Sala.objects.filter(estado="aprobada", activa=True).order_by("nombre")
+        if q in normalizar(sala.nombre)
+    ][:5]
+
+    return Response([
+        {"id": sala.id, "nombre": sala.nombre, "direccion": sala.direccion, "barrio": sala.barrio}
+        for sala in parecidas
+    ])
+
+
+@api_view(["POST"])
+def opinar_sobre_sala(request, id):
+    sala = get_object_or_404(Sala, id=id, estado="aprobada", activa=True)
+
+    serializer = ValoracionPropuestaSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+
+    serializer.save(sala=sala, origen="formulario_web") 
+
+    return Response(
+        {"mensaje": "¡Gracias! Tu opinión se publica cuando la revisemos."},
+        status=201,
+    )
