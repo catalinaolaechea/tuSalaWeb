@@ -15,17 +15,12 @@ import DetalleDeLaSala from "./detalleDeSala"
 import ResumenOpiniones from "./resumenOpiniones"
 import type { Sala } from "../types/sala"
 import { formatearBarrio } from "../utils/formateo"
+import TarjetaMapa from "./tarjetaMapa"
 import { useSalas } from "../hooks/useSalas"
-
-// 1.7 -> "a 1,7 km" · 0.4 -> "a 400 m"
-function formatearDistancia(km: number) {
-  if (km < 1) return `a ${Math.round(km * 10) * 100} m`
-  return `a ${km.toLocaleString("es-AR", { maximumFractionDigits: 1 })} km`
-}
 
 type TarjetaSalaProps = {
   sala: Sala
-  distanciaKm?: number // solo en las salas cercanas de otro barrio
+  distanciaKm?: number
   onClick: () => void
 }
 
@@ -48,7 +43,7 @@ function TarjetaSala({ sala, distanciaKm, onClick }: TarjetaSalaProps) {
 
       {distanciaKm !== undefined && (
         <Text color="blue.600" fontSize="sm" fontWeight="medium" mt={1}>
-          {formatearDistancia(distanciaKm)} · {sala.barrio}
+          {sala.barrio}
         </Text>
       )}
 
@@ -87,8 +82,9 @@ export default function SalasPorBarrio() {
       typeof sala.longitud === "number"
     )
   }
-  // En el mapa van las del barrio y, si no hay, las cercanas
+  
   const salasConCoords = [...salas, ...cercanas].filter(tieneCoords)
+  const distancias = new Map(cercanas.map((sala) => [sala.id, sala.distancia_km]))
 
   const abrirDetalle = (sala: Sala) => {
     setSalaSeleccionada(sala)
@@ -138,9 +134,12 @@ export default function SalasPorBarrio() {
           {/* MARCADORES */}
           {salasConCoords.map((sala) => (
             <Marker key={sala.id} position={[sala.latitud, sala.longitud]}>
-              <Popup>
-                <strong>{sala.nombre}</strong>
-                <p>{sala.direccion}</p>
+              <Popup minWidth={240} maxWidth={300}>
+                <TarjetaMapa
+                  sala={sala}
+                  distanciaKm={distancias.get(sala.id)}
+                  onVerDetalle={() => abrirDetalle(sala)}
+                />
               </Popup>
             </Marker>
           ))}

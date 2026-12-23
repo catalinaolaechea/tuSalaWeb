@@ -16,6 +16,7 @@ import type { Props } from "../types/sala"
 import { MapPin, Instagram, Phone, Award } from "lucide-react"
 import ResumenOpiniones from "./resumenOpiniones"
 import FormularioOpinion from "./formularioOpinion"
+import { linkInstagram, linkWhatsapp } from "../utils/formateo"
 
 export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
   const [opinando, setOpinando] = useState(false)
@@ -57,7 +58,7 @@ export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
                   <HStack gap={2}>
                     <Instagram size={18} color="#E1306C"/>
                     <Link
-                      href={`https://instagram.com/${sala.instagram}`}
+                      href={linkInstagram(sala.instagram)}
                       target="_blank"
                       fontWeight="medium"
                     >
@@ -71,7 +72,7 @@ export default function SalaDetalleDialog({ open, onClose, sala }: Props) {
                   <HStack gap={2}>
                     <Phone size={18} color="green"/>
                     <Link
-                      href={`https://wa.me/${sala.telefono_whatsapp}`}
+                      href={linkWhatsapp(sala.telefono_whatsapp)}
                       target="_blank"
                     >
                       {sala.telefono_whatsapp}
