@@ -1,5 +1,11 @@
 import { api } from "./api"
-import type { CrearSala, RespuestaAPI, PuntoMedioResponse } from "../types/sala"
+import type {
+  CrearSala,
+  OpinionNueva,
+  PuntoMedioResponse,
+  RespuestaAPI,
+  SalaParecida,
+} from "../types/sala"
 
 export function getSalas(barrio?: string | null) {
   return api.get<RespuestaAPI>("/salas/", {
@@ -24,6 +30,20 @@ export async function getBarrios(query: string): Promise<string[]> {
 export async function getPuntoMedio(barrios: string[]): Promise<PuntoMedioResponse> {
   const res = await api.post<PuntoMedioResponse>("/punto-medio/", {
     barrios
+  })
+
+  return res.data
+}
+
+export function opinarSobreSala(salaId: number, opinion: OpinionNueva) {
+  return api.post(`/api/salas/${salaId}/valoraciones/`, opinion)
+}
+
+export async function buscarSalasPorNombre(nombre: string): Promise<SalaParecida[]> {
+  if (nombre.trim().length < 3) return []
+
+  const res = await api.get<SalaParecida[]>("/api/salas/buscar/", {
+    params: { q: nombre.trim() },
   })
 
   return res.data

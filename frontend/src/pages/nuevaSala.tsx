@@ -6,11 +6,18 @@ import {
   VStack,
   HStack,
   Field,
+  Text,
 } from "@chakra-ui/react"
-import { useState } from "react"
-import { crearSala } from "../services/salas"
+import { useEffect, useState } from "react"
+import { buscarSalasPorNombre, crearSala } from "../services/salas"
 import { Stars } from "../utils/starsRender"
 import { useTitle } from "../hooks/useTitle"
+import type { SalaParecida } from "../types/sala"
+import SelectorPrecio from "../componentes/selectorPrecio"
+import FormularioOpinion from "../componentes/formularioOpinion"
+
+// Espera a que la persona deje de escribir antes de buscar (milisegundos)
+const ESPERA_BUSQUEDA = 400
 
 export default function CargarSala() {
 
@@ -22,6 +29,37 @@ export default function CargarSala() {
   const [calificacion, setCalificacion] = useState<number | null>(null)
   const [precio, setPrecio] = useState<number | null>(null)
   const [enviado, setEnviado] = useState(false)
+
+  // "¿Es alguna de estas?": salas aprobadas con un nombre parecido.
+  // Guardamos para qué nombre son, así no mostramos resultados de algo viejo.
+  const [parecidas, setParecidas] = useState<{ nombre: string; salas: SalaParecida[] } | null>(null)
+  const [salaElegida, setSalaElegida] = useState<SalaParecida | null>(null)
+
+  useEffect(() => {
+    const buscado = nombre.trim()
+    if (buscado.length < 3) return
+
+    let cancelado = false
+    const espera = setTimeout(async () => {
+      try {
+        const salas = await buscarSalasPorNombre(buscado)
+        if (!cancelado) setParecidas({ nombre: buscado, salas })
+      } catch (error) {
+        console.error(error) // si falla, simplemente no mostramos sugerencias
+      }
+    }, ESPERA_BUSQUEDA)
+
+    // Si sigue escribiendo, cancelamos la búsqueda anterior
+    return () => {
+      cancelado = true
+      clearTimeout(espera)
+    }
+  }, [nombre])
+
+  const sugerencias =
+    parecidas && parecidas.nombre === nombre.trim() && nombre.trim().length >= 3
+      ? parecidas.salas
+      : []
 
   const enviarSala = async () => {
     try {
@@ -62,6 +100,34 @@ const resetForm = () => {
   setPrecio(null)
   setCalificacion(null)
   setEnviado(false)
+  setSalaElegida(null)
+}
+
+if (salaElegida) {
+  return (
+    <Box
+      minH="100vh"
+      display="flex"
+      alignItems="flex-start"
+      justifyContent="center"
+      pt={120}
+      px={4}
+    >
+      <VStack gap={6} maxW="500px" w="100%" align="start">
+        <Heading size="xl">Tu opinión sobre {salaElegida.nombre}</Heading>
+        <Text color="gray.600">
+          {salaElegida.direccion}
+          {salaElegida.barrio ? ` · ${salaElegida.barrio}` : ""}
+        </Text>
+
+        <FormularioOpinion salaId={salaElegida.id} />
+
+        <Button variant="ghost" onClick={() => setSalaElegida(null)}>
+          No es esta, quiero cargar una sala nueva
+        </Button>
+      </VStack>
+    </Box>
+  )
 }
 
 if (enviado) {
@@ -124,6 +190,33 @@ if (enviado) {
           />
         </Field.Root>
 
+        {sugerencias.length > 0 && (
+          <Box w="100%" p={4} bg="blue.50" borderRadius="md">
+            <Text fontWeight="medium" mb={1}>
+              ¿Es alguna de estas?
+            </Text>
+            <Text fontSize="sm" color="gray.600" mb={3}>
+              Si la sala ya está en tuSala, podés dejar tu opinión sin cargarla de nuevo.
+            </Text>
+
+            <VStack align="stretch" gap={2}>
+              {sugerencias.map((sala) => (
+                <HStack key={sala.id} justify="space-between" bg="white" p={2} borderRadius="md">
+                  <Box>
+                    <Text fontWeight="medium">{sala.nombre}</Text>
+                    <Text fontSize="sm" color="gray.600">
+                      {sala.direccion}
+                    </Text>
+                  </Box>
+                  <Button size="sm" colorPalette="blue" onClick={() => setSalaElegida(sala)}>
+                    Es esta
+                  </Button>
+                </HStack>
+              ))}
+            </VStack>
+          </Box>
+        )}
+
         <Field.Root>
           <Field.Label>Ubicación</Field.Label>
           <Input
@@ -145,17 +238,7 @@ if (enviado) {
         <Field.Root>
           <Field.Label>Precio estimado</Field.Label>
 
-          <HStack>
-            {[1, 2, 3].map((p) => (
-              <Button
-                key={p}
-                variant={precio === p ? "solid" : "outline"}
-                onClick={() => setPrecio(p)}
-              >
-                {"$".repeat(p)}
-              </Button>
-            ))}
-          </HStack>
+          <SelectorPrecio precio={precio} onChange={setPrecio} />
         </Field.Root>
 
         <Field.Root>

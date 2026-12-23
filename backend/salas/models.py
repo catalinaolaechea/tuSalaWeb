@@ -60,6 +60,10 @@ class Sala(models.Model):
     activa = models.BooleanField(default=True) 
     creada_en = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self):
+        # Cómo se ve la sala en el admin y en la consola: "Rocket"
+        return self.nombre
+
     def resumen_valoraciones(self):
         aprobadas = getattr(self, "valoraciones_aprobadas", None)
         if aprobadas is None:

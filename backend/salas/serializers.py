@@ -69,3 +69,21 @@ class SalaPropuestaSerializer(serializers.ModelSerializer):
             )
 
         return sala
+
+
+
+class ValoracionPropuestaSerializer(serializers.ModelSerializer):
+    """La opinión de un visitante sobre una sala que ya existe.
+
+    Solo acepta precio y estrellas: la sala, el estado (pendiente) y el origen
+    los pone la vista.
+    """
+
+    class Meta:
+        model = Valoracion
+        fields = ["precio", "calificacion"]
+
+    def validate(self, datos):
+        if datos.get("precio") is None and datos.get("calificacion") is None:
+            raise serializers.ValidationError("Completá al menos el precio o la calificación.")
+        return datos

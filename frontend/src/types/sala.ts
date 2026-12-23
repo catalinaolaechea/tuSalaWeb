@@ -64,3 +64,15 @@ export type PuntoMedioResponse = {
   centro: Coordenadas
   barrio: string | null
 }
+
+export type OpinionNueva = {
+  precio: number | null
+  calificacion: number | null
+}
+
+export type SalaParecida = {
+  id: number
+  nombre: string
+  direccion: string
+  barrio: string | null
+}
