@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from ..models import Sala
-from .datos_de_prueba import crear_sala
+from .datos_de_prueba import crear_sala, crear_usuario
 
 # Sala.save() busca las coordenadas en internet si no las tiene.
 # En los tests lo reemplazamos para que no salga a la red.
@@ -46,6 +46,8 @@ class ApiPublicaTests(TestCase):
         self.assertEqual(respuesta.json(), [])
 
     def test_proponer_sala_ignora_campos_que_no_son_publicos(self, _geo):
+        self.client.force_login(crear_usuario())
+        otro = crear_usuario("otro@ejemplo.com")
         respuesta = self.client.post(
             "/api/salas/",
             {
@@ -60,6 +62,7 @@ class ApiPublicaTests(TestCase):
                 "latitud": 1.0,
                 "longitud": 1.0,
                 "barrio": "Inventado",
+                "creador": otro.id,
             },
             content_type="application/json",
         )
@@ -72,7 +75,8 @@ class ApiPublicaTests(TestCase):
         self.assertIsNone(sala.longitud)
         self.assertNotEqual(sala.barrio, "Inventado")
         self.assertEqual(sala.instagram, "salanueva")
-
+        self.assertNotEqual(sala.creador, otro)
+    
     def test_orden_invalido_no_rompe_la_api(self, _geo):
         crear_sala()
 

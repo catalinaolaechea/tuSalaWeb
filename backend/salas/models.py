@@ -131,6 +131,13 @@ class Valoracion(models.Model):
         ordering = ["-creada_en"]
         verbose_name = "valoración"
         verbose_name_plural = "valoraciones"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sala", "usuario"],
+                condition=models.Q(usuario__isnull=False),
+                name="una_valoracion_por_usuario_y_sala",
+            ),
+        ]
 
     def clean(self):
         super().clean()

@@ -1,11 +1,12 @@
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from .serializers import SalaPropuestaSerializer, SalaSerializer, ValoracionPropuestaSerializer
-from .utils import calcular_centro, normalizar
-from .models import Barrio, Sala , Valoracion
+from .models import Barrio, Sala, Valoracion
+from .permisos import LeerLibreEscribirVerificado
 from django.db.models import Avg, Count, F, Prefetch, Q
 from .utils import calcular_centro, distancia_km, normalizar, obtener_datos_direccion
 
@@ -51,8 +52,8 @@ def salas_publicas():
         )
     )
 
-## en la pagina los usuarios solo pueden ver las salas aprobadas por el administrador
 @api_view(['GET', 'POST'])
+@permission_classes([LeerLibreEscribirVerificado])
 def lista_salas(request):
     if request.method == 'GET':
         aprobadas = Q(valoraciones__estado="aprobada")
@@ -94,11 +95,9 @@ def lista_salas(request):
         serializer = SalaPropuestaSerializer(data=request.data)
 
         if serializer.is_valid():
-            serializer.save(estado="pendiente")
+            serializer.save(estado="pendiente", creador=request.user)
             return Response(serializer.data, status=201)
-            # 201 created --> (POST exitoso)
         return Response(serializer.errors, status=400)
-             # 400 bad rqst --> invalid 
 
 @api_view(['GET'])
 def detalle_sala(request, id):
@@ -106,19 +105,15 @@ def detalle_sala(request, id):
     serializer = SalaSerializer(sala)
     return Response(serializer.data)
 
-## GET http://localhost:8000/salas-por-barrio/?barrio=barrio
-## barrio= Palermo || barrio = Monserrat || etc
 @api_view(['GET'])
 def salas_por_barrio(request):
 
     barrio = request.GET.get("barrio")
 
-    # si el usuario completa un barrio
     if barrio:
         barrio = barrio.strip()
         barrio_oficial = Barrio.buscar(barrio)
 
-        # Comparamos sin mayúsculas ni tildes: "Nuñez", "núñez" y "Núñez" son lo mismo.
         claves = {normalizar(barrio)}
         if barrio_oficial:
             claves.add(barrio_oficial.nombre_normalizado)
@@ -131,11 +126,9 @@ def salas_por_barrio(request):
             if s.latitud is not None and s.longitud is not None
         ]
 
-        # si existen salas ubicadas en ese barrio -> centro promedio
         if ubicadas:
             centro = calcular_centro(ubicadas)
 
-        # si no -> centro del barrio (guardado en la base, sin Nominatim)
         elif barrio_oficial:
             centro = {"lat": barrio_oficial.latitud, "lng": barrio_oficial.longitud}
 
@@ -174,8 +167,6 @@ def sugerencias_barrios(request):
 
     return Response(list(barrios))
 
-    return Response(list(barrios))
-
 @api_view(['POST'])
 def punto_medio(request):
 
@@ -207,8 +198,6 @@ def punto_medio(request):
         [{"lat": b.latitud, "lng": b.longitud} for b in encontrados]
     )
 
-    # El barrio donde cae el centro. Si cae fuera de CABA (ej. en el río),
-    # el que tenga el centro más cercano.
     barrio_centro = (
         Barrio.en_punto(centro["lat"], centro["lng"])
         or Barrio.mas_cercano(centro["lat"], centro["lng"])
@@ -224,10 +213,7 @@ def punto_medio(request):
 
 @api_view(["GET"])
 def buscar_salas_por_nombre(request):
-    """¿La sala ya está cargada? Salas aprobadas con un nombre parecido a "q".
-
-    Lo usa el formulario de nueva sala para mostrar "¿Es alguna de estas?".
-    """
+    
     q = normalizar(request.GET.get("q", ""))
     if len(q) < 3:
         return Response([])
@@ -243,14 +229,8 @@ def buscar_salas_por_nombre(request):
     ])
 
 
-
-
 @api_view(["GET"])
 def buscar_salas_por_nombre(request):
-    """¿La sala ya está cargada? Salas aprobadas con un nombre parecido a "q".
-
-    Lo usa el formulario de nueva sala para mostrar "¿Es alguna de estas?".
-    """
     q = normalizar(request.GET.get("q", ""))
     if len(q) < 3:
         return Response([])
@@ -267,6 +247,7 @@ def buscar_salas_por_nombre(request):
 
 
 @api_view(["POST"])
+@permission_classes([LeerLibreEscribirVerificado])
 def opinar_sobre_sala(request, id):
     sala = get_object_or_404(Sala, id=id, estado="aprobada", activa=True)
 
@@ -274,9 +255,32 @@ def opinar_sobre_sala(request, id):
     if not serializer.is_valid():
         return Response(serializer.errors, status=400)
 
-    serializer.save(sala=sala, origen="formulario_web") 
+    valoracion, es_nueva = Valoracion.objects.update_or_create(
+        sala=sala,
+        usuario=request.user,
+        defaults={
+            "precio": serializer.validated_data.get("precio"),
+            "calificacion": serializer.validated_data.get("calificacion"),
+            "estado": "aprobada",
+            "origen": "formulario_web",
+        },
+    )
 
     return Response(
-        {"mensaje": "¡Gracias! Tu opinión se publica cuando la revisemos."},
-        status=201,
+        {
+            "mensaje": "¡Listo! Tu opinión ya está publicada.",
+            "valoracion": ValoracionPropuestaSerializer(valoracion).data,
+        },
+        status=201 if es_nueva else 200,
     )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def mi_valoracion(request, id):
+    sala = get_object_or_404(Sala, id=id, estado="aprobada", activa=True)
+    valoracion = sala.valoraciones.filter(usuario=request.user).first()
+
+    return Response({
+        "valoracion": ValoracionPropuestaSerializer(valoracion).data if valoracion else None
+    })

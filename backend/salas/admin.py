@@ -10,12 +10,10 @@ def contar_salas(cantidad):
 
 
 class ValoracionInline(admin.TabularInline):
-    """Las opiniones de una sala, dentro de su ficha en el admin."""
-
     model = Valoracion
     extra = 0  
-    fields = ["calificacion", "precio", "estado", "origen", "creada_en"]
-    readonly_fields = ["creada_en"]
+    fields = ["calificacion", "precio", "estado", "origen", "usuario", "creada_en"]
+    readonly_fields = ["usuario", "creada_en"]
 
 
 @admin.register(Sala)
@@ -109,10 +107,10 @@ class SalaAdmin(admin.ModelAdmin):
 
 @admin.register(Valoracion)
 class ValoracionAdmin(admin.ModelAdmin):
-    list_display = ["sala", "calificacion", "precio", "estado", "origen", "creada_en"]
+    list_display = ["sala", "calificacion", "precio", "estado", "origen", "usuario", "creada_en"]
     list_filter = ["estado", "origen", "calificacion"]
-    search_fields = ["sala__nombre"]
-    list_select_related = ["sala"]
+    search_fields = ["sala__nombre", "usuario__email"]
+    list_select_related = ["sala", "usuario"]
     actions = ["aprobar_valoraciones", "rechazar_valoraciones"]
 
     @admin.action(description="Aprobar las valoraciones seleccionadas")
