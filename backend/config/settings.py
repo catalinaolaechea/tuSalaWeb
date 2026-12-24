@@ -55,6 +55,10 @@ INSTALLED_APPS = [
     'salas',
 
     'rest_framework',
+
+    "allauth",
+    "allauth.account",
+    "allauth.headless",
 ]
 
 MIDDLEWARE = [
@@ -66,6 +70,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    "allauth.account.middleware.AccountMiddleware",
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -120,6 +125,47 @@ AUTH_PASSWORD_VALIDATORS = [
 # Desde qué direcciones el frontend puede llamar a la API
 CORS_ALLOWED_ORIGINS = lista_desde_env("CORS_ALLOWED_ORIGINS", "http://localhost:5173")
 
+# El frontend manda la cookie de sesión en cada pedido, así el backend sabe
+# quién está logueado. Para eso el navegador necesita permiso explícito.
+CORS_ALLOW_CREDENTIALS = True
+
+# Los pedidos que cambian algo (ingresar, opinar) llevan un token CSRF.
+# Django solo lo acepta si viene de alguna de estas direcciones.
+CSRF_TRUSTED_ORIGINS = CORS_ALLOWED_ORIGINS
+
+
+# Cuentas de usuario con django-allauth
+# https://docs.allauth.org/en/latest/headless/
+
+AUTHENTICATION_BACKENDS = [
+    # Para entrar al admin con usuario y contraseña
+    "django.contrib.auth.backends.ModelBackend",
+    # Para que los usuarios de la web entren con su email
+    "allauth.account.auth_backends.AuthenticationBackend",
+]
+
+ACCOUNT_LOGIN_METHODS = {"email"}
+ACCOUNT_SIGNUP_FIELDS = ["email*", "password1*"]
+
+ACCOUNT_EMAIL_VERIFICATION = "mandatory"
+ACCOUNT_LOGIN_ON_EMAIL_CONFIRMATION = True
+ACCOUNT_EMAIL_SUBJECT_PREFIX = "[tuSala] "
+
+HEADLESS_ONLY = True
+HEADLESS_CLIENTS = ("browser",)
+
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+HEADLESS_FRONTEND_URLS = {
+    "account_confirm_email": f"{FRONTEND_URL}/verificar-email/{{key}}",
+    "account_reset_password": f"{FRONTEND_URL}/recuperar-contrasena",
+    "account_reset_password_from_key": f"{FRONTEND_URL}/nueva-contrasena/{{key}}",
+    "account_signup": f"{FRONTEND_URL}/registrarme",
+}
+
+EMAIL_BACKEND = os.environ.get(
+    "EMAIL_BACKEND", "salas.correo_consola.EmailBackend"
+)
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "tuSala <no-responder@localhost>")
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
