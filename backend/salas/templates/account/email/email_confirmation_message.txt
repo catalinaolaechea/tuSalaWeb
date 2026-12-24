@@ -1,0 +1,7 @@
+{% extends "account/email/base_message.txt" %}
+
+{% block content %}{% autoescape off %}Gracias por registrarte en tuSala. Para activar tu cuenta, confirmá tu email entrando a este link:
+
+{{ activate_url }}
+
+Si no te registraste vos, ignorá este mensaje.{% endautoescape %}{% endblock content %}
