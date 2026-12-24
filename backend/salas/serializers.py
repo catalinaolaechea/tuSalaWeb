@@ -3,10 +3,6 @@ from .models import Sala, Valoracion
 
 
 class SalaSerializer(serializers.ModelSerializer):
-    """
-    Los visitantes no ven datos internos ni salas que no esten aprobadas
-    """
-
     class Meta:
         model = Sala
         fields = [
@@ -27,15 +23,7 @@ class SalaSerializer(serializers.ModelSerializer):
         return datos
 
 class SalaPropuestaSerializer(serializers.ModelSerializer):
-    """Lo que un visitante puede mandar al proponer una sala nueva.
-
-    Cualquier otro campo que llegue (estado, activa, coordenadas, barrio...)
-    se ignora. Esos los completa el geolocalizador o el admin al revisarla.
-
-    El precio y las estrellas son la opinión de quien la propone: no se guardan
-    en la sala, sino como su primera Valoracion (pendiente, igual que la sala).
-    """
-
+    
     precio = serializers.ChoiceField(
         choices=Sala.OPCIONES_PRECIO, required=False, allow_null=True, write_only=True
     )
@@ -66,6 +54,7 @@ class SalaPropuestaSerializer(serializers.ModelSerializer):
                 precio=precio,
                 calificacion=calificacion,
                 origen="formulario_web",
+                usuario=sala.creador,
             )
 
         return sala
@@ -73,12 +62,6 @@ class SalaPropuestaSerializer(serializers.ModelSerializer):
 
 
 class ValoracionPropuestaSerializer(serializers.ModelSerializer):
-    """La opinión de un visitante sobre una sala que ya existe.
-
-    Solo acepta precio y estrellas: la sala, el estado (pendiente) y el origen
-    los pone la vista.
-    """
-
     class Meta:
         model = Valoracion
         fields = ["precio", "calificacion"]

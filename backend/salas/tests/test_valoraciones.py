@@ -8,7 +8,7 @@ from django.test import TestCase
 
 from ..models import Sala, Valoracion
 from ..utils import resumir_valoraciones
-from .datos_de_prueba import crear_sala
+from .datos_de_prueba import crear_sala, crear_usuario
 
 class ValoracionModeloTests(TestCase):
     """Cada opinión sobre una sala es una Valoracion aparte."""
@@ -39,6 +39,10 @@ class ValoracionModeloTests(TestCase):
 class ProponerSalaConValoracionTests(TestCase):
     """El formulario de la web guarda el precio y las estrellas como una Valoracion."""
 
+    def setUp(self):
+        self.usuario = crear_usuario()
+        self.client.force_login(self.usuario)
+
     def proponer(self, **datos):
         return self.client.post(
             "/api/salas/",
@@ -55,6 +59,38 @@ class ProponerSalaConValoracionTests(TestCase):
         self.assertEqual((valoracion.precio, valoracion.calificacion), (2, 4))
         self.assertEqual(valoracion.estado, "pendiente")
         self.assertEqual(valoracion.origen, "formulario_web")
+
+    def test_la_sala_y_su_opinion_quedan_a_nombre_de_quien_la_propone(self, _geo):
+        self.proponer(precio=2, calificacion=4)
+
+        sala = Sala.objects.get(nombre="Sala Nueva")
+        self.assertEqual(sala.creador, self.usuario)
+        self.assertEqual(sala.valoraciones.get().usuario, self.usuario)
+
+    def test_sin_login_no_se_puede_proponer(self, _geo):
+        self.client.logout()
+
+        respuesta = self.proponer(precio=2)
+
+        self.assertIn(respuesta.status_code, (401, 403))
+        self.assertFalse(Sala.objects.exists())
+
+    def test_sin_email_verificado_no_se_puede_proponer(self, _geo):
+        self.client.force_login(crear_usuario("nueva@ejemplo.com", verificado=False))
+
+        respuesta = self.proponer(precio=2)
+
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertFalse(Sala.objects.exists())
+
+    def test_sin_login_se_puede_ver_el_listado(self, _geo):
+        crear_sala(nombre="Rocket")
+        self.client.logout()
+
+        respuesta = self.client.get("/api/salas/")
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.json()["count"], 1)
 
     def test_sin_precio_ni_estrellas_no_crea_valoracion(self, _geo):
         self.proponer(precio=None, calificacion=None)

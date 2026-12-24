@@ -3,6 +3,7 @@ from .views import (
     buscar_salas_por_nombre,
     detalle_sala,
     lista_salas,
+    mi_valoracion,
     opinar_sobre_sala,
     punto_medio,
     salas_por_barrio,
@@ -16,5 +17,6 @@ urlpatterns = [
     path("barrios/", sugerencias_barrios),
     path("punto-medio/", punto_medio),
     path('api/salas/<int:id>/valoraciones/', opinar_sobre_sala, name='opinar_sobre_sala'),
+    path('api/salas/<int:id>/mi-valoracion/', mi_valoracion, name='mi_valoracion'),
     path('api/salas/buscar/', buscar_salas_por_nombre, name='buscar_salas_por_nombre'),
 ]
